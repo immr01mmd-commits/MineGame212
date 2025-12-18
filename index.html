@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<title>Mine Legends</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+<style>
+body{
+  margin:0;
+  font-family:sans-serif;
+  background:linear-gradient(135deg,#020617,#0f172a);
+  color:white;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+}
+.app{
+  width:100%;
+  max-width:390px;
+  background:#020617;
+  border-radius:22px;
+  padding:14px;
+}
+h2{text-align:center;margin:6px 0;}
+.stats{
+  display:flex;
+  justify-content:space-between;
+  background:#0f172a;
+  padding:10px;
+  border-radius:14px;
+  margin-bottom:10px;
+}
+.mine{
+  width:170px;
+  height:170px;
+  border-radius:50%;
+  background:radial-gradient(#22c55e,#166534);
+  margin:18px auto;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:56px;
+  cursor:pointer;
+  transition:.1s;
+}
+.mine:active{transform:scale(.9);}
+.tabs{
+  display:flex;
+  gap:6px;
+}
+.tabs button{
+  flex:1;
+  border:none;
+  border-radius:12px;
+  padding:8px;
+  background:#1e293b;
+  color:white;
+}
+.box{display:none;margin-top:10px;}
+.box.active{display:block;}
+.card{
+  background:#1e293b;
+  border-radius:14px;
+  padding:10px;
+  margin-bottom:8px;
+}
+.card button{
+  width:100%;
+  margin-top:6px;
+  border:none;
+  border-radius:10px;
+  padding:8px;
+  background:#38bdf8;
+  color:black;
+}
+.log{
+  font-size:13px;
+  opacity:.8;
+  text-align:center;
+}
+.skin{
+  padding:6px;
+  background:#0f172a;
+  border-radius:10px;
+  margin-top:6px;
+  cursor:pointer;
+}
+.active-skin{background:#22c55e;color:black;}
+</style>
+</head>
+
+<body>
+<div class="app">
+<h2>⛏ Mine Legends</h2>
+
+<div class="stats">
+  <div>💰 <span id="coin">0</span></div>
+  <div>⭐ Lv <span id="level">1</span></div>
+</div>
+
+<div class="mine" onclick="mine()">⛏</div>
+
+<div class="tabs">
+  <button onclick="tab('up')">⬆️ Up</button>
+  <button onclick="tab('shop')">🏪 Shop</button>
+  <button onclick="tab('skin')">🎨 Skins</button>
+</div>
+
+<!-- UPGRADES -->
+<div id="up" class="box active">
+  <div class="card">
+    Power: <span id="power">1</span>
+    <button onclick="upgrade()">Upgrade (<span id="pCost">10</span>)</button>
+  </div>
+  <div class="card">
+    Auto Mine
+    <button onclick="auto()">Buy (<span id="aCost">50</span>)</button>
+  </div>
+</div>
+
+<!-- SHOP -->
+<div id="shop" class="box">
+  <div class="card">
+    🎁 Daily Reward
+    <button onclick="daily()">Claim</button>
+  </div>
+</div>
+
+<!-- SKINS -->
+<div id="skin" class="box">
+  <div class="card">
+    <div class="skin active-skin" onclick="setSkin('⛏')">⛏ Default</div>
+    <div class="skin" onclick="buySkin('💎',200)">💎 Diamond (200)</div>
+    <div class="skin" onclick="buySkin('🔥',500)">🔥 Fire (500)</div>
+  </div>
+</div>
+
+<div class="log" id="log">Ready...</div>
+</div>
+
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready(); tg.expand();
+
+let d = JSON.parse(localStorage.getItem("mine_legends")) || {
+  coin:0,
+  power:1,
+  level:1,
+  xp:0,
+  pCost:10,
+  aCost:50,
+  auto:false,
+  skin:"⛏",
+  lastDaily:0
+};
+
+let autoInt=null;
+
+function mine(){
+  let crit = Math.random()<0.2;
+  let gain = crit ? d.power*3 : d.power;
+  d.coin += gain;
+  d.xp += gain;
+  if(d.xp >= d.level*20){
+    d.xp=0;
+    d.level++;
+    log("⭐ Level Up!");
+  }
+  log(crit ? "💥 CRITICAL!" : "+"+gain);
+  save();
+}
+
+function upgrade(){
+  if(d.coin>=d.pCost){
+    d.coin-=d.pCost;
+    d.power++;
+    d.pCost*=2;
+    log("⚡ Power Up");
+    save();
+  }
+}
+
+function auto(){
+  if(d.coin>=d.aCost && !d.auto){
+    d.coin-=d.aCost;
+    d.auto=true;
+    d.aCost*=3;
+    startAuto();
+    log("🤖 Auto Mine ON");
+    save();
+  }
+}
+
+function startAuto(){
+  autoInt=setInterval(()=>{
+    d.coin+=d.power;
+    save();
+  },1500);
+}
+
+function daily(){
+  let now=Date.now();
+  if(now-d.lastDaily>86400000){
+    d.coin+=100;
+    d.lastDaily=now;
+    log("🎁 +100 Daily Reward");
+    save();
+  }else log("⏳ Already claimed");
+}
+
+function buySkin(s,c){
+  if(d.coin>=c){
+    d.coin-=c;
+    setSkin(s);
+    save();
+  }
+}
+
+function setSkin(s){
+  d.skin=s;
+  document.querySelector(".mine").innerText=s;
+  document.querySelectorAll(".skin").forEach(x=>x.classList.remove("active-skin"));
+  event.target.classList.add("active-skin");
+}
+
+function tab(id){
+  document.querySelectorAll(".box").forEach(b=>b.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function log(t){document.getElementById("log").innerText=t;}
+
+function save(){
+  localStorage.setItem("mine_legends",JSON.stringify(d));
+  coin.innerText=d.coin;
+  power.innerText=d.power;
+  level.innerText=d.level;
+  pCost.innerText=d.pCost;
+  aCost.innerText=d.aCost;
+  document.querySelector(".mine").innerText=d.skin;
+}
+
+if(d.auto) startAuto();
+save();
+</script>
+</body>
+</html>
